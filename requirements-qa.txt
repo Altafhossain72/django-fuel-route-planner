@@ -1,0 +1,2 @@
+# Optional: validate the OpenAPI document and real response structure.
+openapi-spec-validator==0.9.0

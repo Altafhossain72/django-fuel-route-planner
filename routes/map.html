@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuel route planner</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #152d39; font: 16px/1.45 system-ui, sans-serif; }
+    header, form, #choices { display: flex; align-items: center; gap: 12px; }
+    header { background: #102e3d; color: white; padding: 14px 24px; justify-content: space-between; }
+    h1 { font-size: 20px; margin: 0; }
+    header a { color: #b4ece2; font-size: 14px; }
+    form { padding: 16px 24px; align-items: flex-end; background: #eef4f5; }
+    label { flex: 1; font-weight: 600; font-size: 14px; }
+    input, button { border: 1px solid #b8cacc; border-radius: 6px; padding: 10px 12px; font: 16px system-ui; }
+    input { display: block; width: 100%; margin-top: 4px; min-width: 0; }
+    button { background: white; color: #124864; cursor: pointer; }
+    button:hover { background: #e3f3f3; }
+    button[type=submit], button[aria-pressed=true] { background: #00695f; border-color: #00695f; color: white; }
+    button:disabled { cursor: progress; opacity: .65; }
+    main { display: grid; grid-template-columns: minmax(360px, 32%) 1fr; }
+    aside { padding: 20px 24px; overflow-y: auto; }
+    #map, aside { height: max(500px, calc(100dvh - 160px)); }
+    #map { background: #e5eef1; }
+    #choices[hidden] { display: none; }
+    #choices button { flex: 1; font-size: 14px; font-weight: 600; padding: 9px 4px; }
+    #summary { font-weight: 650; font-size: 19px; margin: 14px 0 6px; }
+    #details, .note, #comparison { font-size: 14px; color: #445d69; white-space: pre-line; }
+    #comparison { color: #00695f; font-weight: 600; }
+    #itinerary { list-style: none; padding: 0; }
+    #itinerary li { border-top: 1px solid #d5e0e3; padding: 10px 0; }
+    #itinerary span { display: block; color: #445d69; font-size: 14px; }
+    .numbered-stop { background: #00695f; border: 2px solid white; border-radius: 50%; color: white; font-weight: 700; line-height: 22px; text-align: center; }
+    @media (max-width: 760px) {
+      header, form, aside { padding: 12px 16px; }
+      form { flex-wrap: wrap; }
+      label { flex-basis: 100%; }
+      main { display: flex; flex-direction: column-reverse; }
+      #map { height: 42dvh; min-height: 225px; }
+      aside { height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Fuel route planner</h1>
+    <a href="/api/docs/">API documentation</a>
+  </header>
+  <form id="form">
+    <label>Start<input id="start" value="Chicago, IL" maxlength="100" required></label>
+    <label>Finish<input id="finish" value="Los Angeles, CA" maxlength="100" required></label>
+    <button type="submit">Plan route</button>
+  </form>
+  <main>
+    <aside>
+      <div id="choices" role="group" aria-label="Fuel plan" hidden>
+        <button id="minimum" type="button" aria-pressed="true">Lowest fuel cost</button>
+        <button id="fewer" type="button" aria-pressed="false">Fewer stops</button>
+      </div>
+      <section id="result" aria-live="polite">
+        <div id="summary">Plan a US trip</div>
+        <div id="details">Enter City, ST or a street address, city, ST ZIP.</div>
+        <p id="comparison"></p>
+      </section>
+      <p class="note">500-mile range · 10 MPG · Full tank at departure</p>
+      <p class="note">Numbers mark estimated city locations. Zoom in to see the dotted gap to the route. Actual pump locations and driving detours are unknown.</p>
+      <ol id="itinerary"></ol>
+    </aside>
+    <div id="map" aria-label="Route and estimated fuel stops"></div>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const element = id => document.getElementById(id);
+    const money = amount => '$' + amount.toFixed(2);
+    const stopCount = n => n + (n === 1 ? ' stop' : ' stops');
+    const map = window.L ? L.map('map').setView([39, -98], 4) : null;
+    const routeLayer = map && L.layerGroup().addTo(map);
+    const stopLayer = map && L.layerGroup().addTo(map);
+    if (map) {
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      }).addTo(map);
+    } else {
+      element('map').textContent = 'Map unavailable. You can still calculate a fuel plan.';
+    }
+    let trip;
+
+    function resetPlan(message) {
+      trip = null;
+      routeLayer?.clearLayers();
+      stopLayer?.clearLayers();
+      element('choices').hidden = true;
+      element('summary').textContent = message;
+      element('details').textContent = '';
+      element('comparison').textContent = '';
+      element('itinerary').replaceChildren();
+    }
+
+    function addStop(stop) {
+      const title = stop.stop_number + '. ' + stop.city + ', ' + stop.state;
+      const purchase = stop.gallons.toFixed(3) + ' gal at $' + stop.price + '/gal · ' + money(stop.cost);
+      const mile = 'Mile ' + stop.mile.toFixed(1);
+      const row = document.createElement('li');
+      const details = document.createElement('span');
+      details.textContent = mile + ' · ' + stop.name + '\n' + purchase;
+      details.style.whiteSpace = 'pre-line';
+      row.append(title, details);
+      element('itinerary').append(row);
+      if (!map) return;
+
+      const city = [stop.lat, stop.lon];
+      const [lon, lat] = stop.route_point;
+      L.polyline([[lat, lon], city], {
+        color: '#34515c', weight: 2, dashArray: '3 4', interactive: false
+      }).addTo(stopLayer);
+      const popup = document.createElement('div');
+      popup.style.whiteSpace = 'pre-line';
+      popup.textContent = [
+        title + ' (estimated)', stop.name, stop.address, purchase,
+        mile + ' · ' + stop.offset_miles.toFixed(2) + ' mi from route',
+        stop.location_source === 'geonames_city_center' ? 'GeoNames city center' : 'Census place point',
+        stop.price_conflict ? 'Multiple prices in the CSV for this station' : ''
+      ].filter(Boolean).join('\n');
+      const icon = L.divIcon({ className: 'numbered-stop', html: String(Number(stop.stop_number)), iconSize: [26, 26] });
+      L.marker(city, {icon, title}).bindPopup(popup).addTo(stopLayer);
+    }
+
+    function showPlan(useAlternative) {
+      const alternative = trip.fewer_stops_plan;
+      const stops = useAlternative ? alternative.fuel_stops : trip.fuel_stops;
+      const total = useAlternative ? alternative.total_purchase_cost_usd : trip.total_fuel_purchase_cost_usd;
+      // Alternative plans only exist for trips that exhaust the starting tank.
+      const consumed = useAlternative ? total : trip.estimated_fuel_consumed_cost_usd;
+      element('choices').hidden = !alternative;
+      element('minimum').setAttribute('aria-pressed', String(!useAlternative));
+      element('fewer').setAttribute('aria-pressed', String(useAlternative));
+      element('summary').textContent = money(total) + ' purchased · ' + stopCount(stops.length);
+      const source = trip.initial_fuel_price_source;
+      const location = source.estimated_city_distance_miles === null
+        ? (source.method === 'state_median' ? source.state + ' median (low confidence)' : 'US median (very low confidence)')
+        : source.city + ', ' + source.state + ' · ' + source.estimated_city_distance_miles + ' mi from start';
+      const baseline = trip.baseline_comparison;
+      element('details').textContent = [
+        trip.data_quality.price_data,
+        trip.distance_miles + ' mi · ' + trip.estimated_fuel_consumed_gallons + ' gal consumed (' + money(consumed) + ')',
+        'Starting tank ' + money(trip.initial_tank_cost_usd) + ' · ' + trip.estimated_fuel_remaining_gallons + ' gal left at arrival',
+        'Initial estimate $' + source.price_per_gallon + '/gal · ' + location,
+        'Baseline ' + money(baseline.total_purchase_cost_usd) + ' · ' + stopCount(baseline.stop_count)
+      ].join('\n');
+      if (alternative) {
+        const difference = alternative.additional_cost_usd;
+        const tradeoff = difference === 0 ? 'the same cost'
+          : money(Math.abs(difference)) + (difference > 0 ? ' more' : ' less');
+        element('comparison').textContent = 'The alternative saves ' + stopCount(alternative.stops_avoided)
+          + ' for ' + tradeoff + '.';
+      }
+      stopLayer?.clearLayers();
+      element('itinerary').replaceChildren();
+      stops.forEach(addStop);
+    }
+
+    async function submitRoute(event) {
+      event.preventDefault();
+      const button = element('form').querySelector('button');
+      if (button.disabled) return;
+      button.disabled = true;
+      resetPlan('Planning…');
+      try {
+        const response = await fetch('/api/routes/', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ start: element('start').value, finish: element('finish').value })
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data) {
+          const delay = response.headers?.get('Retry-After');
+          const id = response.headers?.get('X-Request-ID');
+          const message = data?.error || 'The route service could not complete the request.';
+          const retry = delay ? ' Try again in ' + delay + ' seconds.' : '';
+          const reference = id && response.status >= 500 ? ' Request ID ' + id : '';
+          throw Error(message + retry + reference);
+        }
+        trip = data;
+        if (map) {
+          const road = data.map.features.find(feature => feature.geometry.type === 'LineString');
+          const line = L.geoJSON(road, {color: '#285cb6', weight: 4}).addTo(routeLayer);
+          map.fitBounds(line.getBounds(), {padding: [26, 26], maxZoom: 14});
+        }
+        showPlan(false);
+      } catch (error) {
+        resetPlan(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    element('minimum').addEventListener('click', () => showPlan(false));
+    element('fewer').addEventListener('click', () => showPlan(true));
+    element('form').addEventListener('submit', submitRoute);
+  </script>
+</body>
+</html>

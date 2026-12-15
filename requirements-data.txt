@@ -1,0 +1,2 @@
+# Only required to regenerate and verify the bundled city index.
+geonamescache==3.0.2

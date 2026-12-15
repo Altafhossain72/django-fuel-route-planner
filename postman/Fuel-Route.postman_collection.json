@@ -1,0 +1,314 @@
+{
+  "info": {
+    "name": "Fuel Route API",
+    "description": "Send a city trip twice to compare X-Provider-Calls, X-Route-Cache and Server-Timing. Tests replay the tank balance and reconcile receipts. Locations are city-level estimates. Use individual requests with public providers and respect Retry-After on 503.",
+    "_postman_id": "59a47358-e04e-4ebc-8a66-8be780216a35",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Plan route \u2014 city to city",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Los Angeles, CA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/routes/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "routes",
+            ""
+          ]
+        },
+        "description": "Uses offline city resolution and at most one OSRM call on a cache miss."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Route and fuel details are present', function () { pm.expect(body.map.type).to.eql('FeatureCollection'); pm.expect(body.fuel_stops).to.be.an('array'); pm.expect(body.initial_fuel_price_source).to.be.an('object'); });",
+              "pm.test('Map stops match the travel order', function () { const points = body.map.features.filter(f => f.properties.type === 'fuel_stop'); pm.expect(points.map(f => f.properties.id)).to.eql(body.fuel_stops.map(s => s.id)); pm.expect(body.fuel_stops.every((s, i, a) => s.stop_number === i + 1 && (!i || s.mile >= a[i-1].mile))).to.be.true; });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "Plan route \u2014 Los Angeles to Chicago (state price fallback)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Los Angeles, CA\",\n  \"finish\": \"Chicago, IL\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/routes/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "routes",
+            ""
+          ]
+        },
+        "description": "Demonstrates disclosed California state-median fallback when no matched city-level point lies within 25 miles. The true local price is unknown."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Route and fuel details are present', function () { pm.expect(body.map.type).to.eql('FeatureCollection'); pm.expect(body.fuel_stops).to.be.an('array'); pm.expect(body.initial_fuel_price_source).to.be.an('object'); });",
+              "pm.test('Map stops match the travel order', function () { const points = body.map.features.filter(f => f.properties.type === 'fuel_stop'); pm.expect(points.map(f => f.properties.id)).to.eql(body.fuel_stops.map(s => s.id)); pm.expect(body.fuel_stops.every((s, i, a) => s.stop_number === i + 1 && (!i || s.mile >= a[i-1].mile))).to.be.true; });",
+              "pm.test('Price fallback is disclosed', function () { pm.expect(pm.response.json().initial_fuel_price_source.method).to.eql('state_median'); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "Plan route \u2014 address to city",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"1600 Pennsylvania Ave NW, Washington, DC 20500\",\n  \"finish\": \"Baltimore, MD\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/routes/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "routes",
+            ""
+          ]
+        },
+        "description": "Uses Census geocoding and OSRM; provider availability can affect the result."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Route and fuel details are present', function () { pm.expect(body.map.type).to.eql('FeatureCollection'); pm.expect(body.fuel_stops).to.be.an('array'); pm.expect(body.initial_fuel_price_source).to.be.an('object'); });",
+              "pm.test('Map stops match the travel order', function () { const points = body.map.features.filter(f => f.properties.type === 'fuel_stop'); pm.expect(points.map(f => f.properties.id)).to.eql(body.fuel_stops.map(s => s.id)); pm.expect(body.fuel_stops.every((s, i, a) => s.stop_number === i + 1 && (!i || s.mile >= a[i-1].mile))).to.be.true; });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "Invalid state \u2014 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Chicago, XX\",\n  \"finish\": \"Boston, MA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/routes/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "routes",
+            ""
+          ]
+        },
+        "description": "Validates that invalid state abbreviations are rejected."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+              "pm.test('Stable error code', function () { pm.expect(pm.response.json().code).to.eql('invalid_input'); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "Missing finish \u2014 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Chicago, IL\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/routes/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "routes",
+            ""
+          ]
+        },
+        "description": "Validates required inputs."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+              "pm.test('Stable error code', function () { pm.expect(pm.response.json().code).to.eql('invalid_input'); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Request ID and application timing are available', () => {",
+          "  pm.expect(pm.response.headers.get('X-Request-ID')).to.match(/^[0-9a-f]{32}$/);",
+          "  pm.expect(pm.response.headers.get('Server-Timing')).to.match(/total;dur=[0-9.]+/);",
+          "});",
+          "pm.test('Provider calls stay within the trip budget', () => {",
+          "  const input = JSON.parse(pm.request.body.raw);",
+          "  const addresses = Object.values(input).filter(x => x.split(',').length === 3);",
+          "  const max = pm.response.code === 400 ? 0 : 1 + addresses.length;",
+          "  const calls = pm.response.headers.get('X-Provider-Calls');",
+          "  pm.expect(calls).to.match(/^[0-3]$/);",
+          "  pm.expect(Number(calls)).to.be.at.most(max);",
+          "});",
+          "if (pm.response.code === 200) {",
+          "  const trip = pm.response.json();",
+          "  const cents = usd => Math.round(usd * 100);",
+          "  function replay(stops, total) {",
+          "    let gallons = 50, mile = 0, cost = cents(trip.initial_tank_cost_usd);",
+          "    for (const stop of stops) {",
+          "      pm.expect(stop.mile).to.be.above(mile);",
+          "      gallons -= (stop.mile - mile) / 10;",
+          "      pm.expect(gallons, 'Fuel on arrival at stop ' + stop.stop_number).to.be.at.least(-1e-7);",
+          "      pm.expect(stop.gallons).to.be.above(0);",
+          "      gallons += stop.gallons;",
+          "      pm.expect(gallons, 'Tank capacity').to.be.at.most(50 + 1e-7);",
+          "      cost += cents(stop.cost);",
+          "      mile = stop.mile;",
+          "    }",
+          "    // Distance is rounded to 0.01 miles and remaining fuel to 0.001 gallons.",
+          "    pm.expect(mile).to.be.at.most(trip.distance_miles + 0.00501);",
+          "    gallons -= (trip.distance_miles - mile) / 10;",
+          "    pm.expect(gallons).to.be.at.least(-0.00051);",
+          "    pm.expect(gallons).to.be.closeTo(trip.estimated_fuel_remaining_gallons, 0.00101);",
+          "    pm.expect(cost).to.eql(cents(total));",
+          "  }",
+          "  pm.test('Every leg fits a 500-mile tank and receipts reconcile', () => {",
+          "    pm.expect(trip.fuel_efficiency_mpg).to.eql(10);",
+          "    pm.expect(trip.tank_capacity_gallons).to.eql(50);",
+          "    replay(trip.fuel_stops, trip.total_fuel_purchase_cost_usd);",
+          "  });",
+          "  const alt = trip.fewer_stops_plan;",
+          "  if (alt) pm.test('Alternative is feasible and uses fewer stops', () => {",
+          "    pm.expect(alt.fuel_stops.length).to.be.below(trip.fuel_stops.length);",
+          "    replay(alt.fuel_stops, alt.total_purchase_cost_usd);",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ]
+}

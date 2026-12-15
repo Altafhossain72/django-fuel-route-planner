@@ -1,0 +1,33 @@
+# Python and tests
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# Local configuration, secrets and runtime output
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite3*
+*.log
+*.jtl
+*.jsonl
+staticfiles/
+
+# Editor and desktop files
+.idea/
+.vscode/
+.DS_Store
+*~
+*.mp4
+*.webm
+*.wav
+
+# Locally supplied station prices
+/fuel-prices-for-be-assessment.csv

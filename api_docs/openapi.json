@@ -1,0 +1,844 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Fuel Route API",
+    "version": "1.0.0",
+    "description": "Estimates fuel purchases for US locations. Station positions are unverified city-level points; driving detours are unknown. Only estimates within five miles of the route are considered. Starting price falls back to state or national median if no nearby point is found. A full 50-gallon tank is purchased at departure; total purchase cost includes leftover fuel. Optional fewer-stop plan is a bounded heuristic."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/routes/": {
+      "post": {
+        "summary": "Plan a US route and estimate fuel purchases",
+        "description": "Supply City, ST or a street address, city, ST ZIP. Up to two Census address lookups and one OSRM routing call may be needed. City and street-address coverage is limited; see the README.",
+        "operationId": "planRoute",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteRequest"
+              },
+              "examples": {
+                "cities": {
+                  "summary": "Cities",
+                  "value": {
+                    "start": "Chicago, IL",
+                    "finish": "Los Angeles, CA"
+                  }
+                },
+                "address": {
+                  "summary": "Street address and city",
+                  "value": {
+                    "start": "1600 Pennsylvania Ave NW, Washington, DC 20500",
+                    "finish": "Baltimore, MD"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estimated route and fuel purchases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteResponse"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, fields or supported US location",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "422": {
+            "description": "No route or no estimated feasible fuel plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected internal error. Include X-Request-ID in a support report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "502": {
+            "description": "External provider failure or invalid response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          },
+          "503": {
+            "description": "Provider busy or rate limited. Observe Retry-After before retrying.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Geocoding or routing provider timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Provider-Calls": {
+                "$ref": "#/components/headers/ProviderCalls"
+              },
+              "X-Route-Cache": {
+                "$ref": "#/components/headers/RouteCache"
+              },
+              "Server-Timing": {
+                "$ref": "#/components/headers/ServerTiming"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "RouteRequest": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Chicago, IL"
+          },
+          "finish": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "Los Angeles, CA"
+          }
+        },
+        "required": [
+          "start",
+          "finish"
+        ],
+        "additionalProperties": false
+      },
+      "RouteResponse": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/Location"
+          },
+          "finish": {
+            "$ref": "#/components/schemas/Location"
+          },
+          "distance_miles": {
+            "type": "number"
+          },
+          "duration_minutes": {
+            "type": "number"
+          },
+          "fuel_efficiency_mpg": {
+            "type": "number"
+          },
+          "tank_capacity_gallons": {
+            "type": "number"
+          },
+          "initial_fuel_price_source": {
+            "$ref": "#/components/schemas/PriceSource"
+          },
+          "initial_tank_cost_usd": {
+            "type": "number"
+          },
+          "fuel_purchased_en_route_usd": {
+            "type": "number"
+          },
+          "total_fuel_purchase_cost_usd": {
+            "type": "number"
+          },
+          "estimated_fuel_remaining_gallons": {
+            "type": "number"
+          },
+          "fuel_stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuelStop"
+            }
+          },
+          "map": {
+            "$ref": "#/components/schemas/FeatureCollection"
+          },
+          "data_quality": {
+            "$ref": "#/components/schemas/DataQuality"
+          },
+          "estimated_fuel_consumed_gallons": {
+            "type": "number",
+            "description": "Route miles divided by 10 mpg; excludes detours."
+          },
+          "estimated_fuel_consumed_cost_usd": {
+            "type": "number",
+            "description": "Estimated value of fuel consumed, under the stated full-initial-tank and starting-price assumptions; may differ from total purchases for trips under 500 miles."
+          },
+          "baseline_comparison": {
+            "$ref": "#/components/schemas/BaselineComparison"
+          },
+          "fuel_balance_validation": {
+            "type": "string"
+          },
+          "fewer_stops_plan": {
+            "type": "object",
+            "properties": {
+              "total_purchase_cost_usd": {
+                "type": "number"
+              },
+              "fuel_stops": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FuelStop"
+                }
+              },
+              "stop_count": {
+                "type": "integer"
+              },
+              "stops_avoided": {
+                "type": "integer"
+              },
+              "additional_cost_usd": {
+                "type": "number"
+              },
+              "additional_cost_limit_usd": {
+                "type": "number"
+              },
+              "method": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "total_purchase_cost_usd",
+              "fuel_stops",
+              "stop_count",
+              "stops_avoided",
+              "additional_cost_usd",
+              "additional_cost_limit_usd",
+              "method"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "start",
+          "finish",
+          "distance_miles",
+          "duration_minutes",
+          "fuel_efficiency_mpg",
+          "tank_capacity_gallons",
+          "initial_fuel_price_source",
+          "initial_tank_cost_usd",
+          "fuel_purchased_en_route_usd",
+          "total_fuel_purchase_cost_usd",
+          "estimated_fuel_remaining_gallons",
+          "fuel_stops",
+          "map",
+          "data_quality",
+          "estimated_fuel_consumed_gallons",
+          "estimated_fuel_consumed_cost_usd",
+          "baseline_comparison",
+          "fuel_balance_validation",
+          "fewer_stops_plan"
+        ]
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "lat",
+          "lon"
+        ]
+      },
+      "PriceSource": {
+        "type": "object",
+        "properties": {
+          "price_per_gallon": {
+            "type": "number"
+          },
+          "station_name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "estimated_city_distance_miles": {
+            "type": "number",
+            "nullable": true
+          },
+          "method": {
+            "type": "string"
+          },
+          "price_conflict": {
+            "type": "boolean"
+          },
+          "observed_prices": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "station_id": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "price_per_gallon",
+          "station_name",
+          "city",
+          "state",
+          "estimated_city_distance_miles",
+          "method",
+          "price_conflict",
+          "observed_prices",
+          "station_id",
+          "confidence"
+        ],
+        "description": "CSV-derived starting price; state or national medians are low-confidence estimates when no point lies within 25 miles."
+      },
+      "FuelStop": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "offset_miles": {
+            "type": "number",
+            "description": "Estimated straight-line separation between the city point and route point. Driving access distance is unknown."
+          },
+          "route_point": {
+            "type": "array",
+            "description": "Projection onto the route line in [longitude, latitude] order. The separate lon and lat fields locate the city estimate.",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "mile": {
+            "type": "number"
+          },
+          "gallons": {
+            "type": "number",
+            "description": "Unrounded optimizer quantity; format separately for display."
+          },
+          "cost": {
+            "type": "number"
+          },
+          "stop_number": {
+            "type": "integer"
+          },
+          "location_source": {
+            "type": "string"
+          },
+          "location_confidence": {
+            "type": "string"
+          },
+          "price_conflict": {
+            "type": "boolean"
+          },
+          "observed_prices": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "city",
+          "state",
+          "price",
+          "lat",
+          "lon",
+          "offset_miles",
+          "route_point",
+          "mile",
+          "gallons",
+          "cost",
+          "stop_number",
+          "location_source",
+          "location_confidence",
+          "price_conflict",
+          "observed_prices"
+        ]
+      },
+      "FeatureCollection": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "FeatureCollection"
+            ]
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "Feature"
+                  ]
+                },
+                "geometry": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "LineString"
+                          ]
+                        },
+                        "coordinates": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "description": "[longitude, latitude]"
+                          }
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "coordinates"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "Point"
+                          ]
+                        },
+                        "coordinates": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "description": "[longitude, latitude]"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "coordinates"
+                      ]
+                    }
+                  ]
+                },
+                "properties": {
+                  "type": "object",
+                  "description": "type is route or fuel_stop; fuel-stop properties include the stop fields."
+                }
+              },
+              "required": [
+                "type",
+                "geometry",
+                "properties"
+              ]
+            }
+          }
+        },
+        "required": [
+          "type",
+          "features"
+        ]
+      },
+      "DataQuality": {
+        "type": "object",
+        "properties": {
+          "station_coordinates": {
+            "type": "string"
+          },
+          "corridor_miles": {
+            "type": "number"
+          },
+          "unmatched_price_rows": {
+            "type": "integer"
+          },
+          "detours_included": {
+            "type": "boolean"
+          },
+          "price_data": {
+            "description": "Identifies the supplied CSV or the synthetic demo fallback.",
+            "type": "string"
+          },
+          "recommendation_corridor_miles": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "station_coordinates",
+          "corridor_miles",
+          "unmatched_price_rows",
+          "detours_included",
+          "price_data",
+          "recommendation_corridor_miles"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "error"
+        ]
+      },
+      "BaselineComparison": {
+        "type": "object",
+        "properties": {
+          "total_purchase_cost_usd": {
+            "type": "number"
+          },
+          "stop_count": {
+            "type": "integer"
+          },
+          "difference_from_optimized_usd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total_purchase_cost_usd",
+          "stop_count",
+          "difference_from_optimized_usd"
+        ],
+        "description": "Furthest-reachable fill-up baseline under the same route-only assumptions; signed difference may be negative after individual receipt rounding."
+      },
+      "FewerStopsPlan": {
+        "type": "object",
+        "properties": {
+          "total_purchase_cost_usd": {
+            "type": "number"
+          },
+          "fuel_stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuelStop"
+            }
+          },
+          "stop_count": {
+            "type": "integer"
+          },
+          "stops_avoided": {
+            "type": "integer"
+          },
+          "additional_cost_usd": {
+            "type": "number"
+          },
+          "additional_cost_limit_usd": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "total_purchase_cost_usd",
+          "fuel_stops",
+          "stop_count",
+          "stops_avoided",
+          "additional_cost_usd",
+          "additional_cost_limit_usd",
+          "method"
+        ]
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "description": "Unique per request, including cache hits. Matches the route log event.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "ProviderCalls": {
+        "description": "OSRM and Census HTTP attempts initiated by this request. Joined work is counted only on the initiating request.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        }
+      },
+      "RouteCache": {
+        "description": "Source of the road route. None when routing did not complete.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "hit",
+            "miss",
+            "shared",
+            "none"
+          ]
+        }
+      },
+      "ServerTiming": {
+        "description": "Application timings in milliseconds. Includes total and completed stages.",
+        "schema": {
+          "type": "string",
+          "example": "resolve;dur=0.1, route;dur=0.2, total;dur=0.4"
+        }
+      }
+    }
+  }
+}

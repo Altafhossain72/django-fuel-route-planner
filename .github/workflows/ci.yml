@@ -1,0 +1,27 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt -r requirements-data.txt -r requirements-qa.txt
+      - run: python -m pip check
+      - run: python manage.py check
+      - name: Check HTTPS deployment settings
+        env:
+          DJANGO_SETTINGS_MODULE: config.production
+          DJANGO_ALLOWED_HOSTS: example.test
+          DJANGO_HSTS_PRELOAD: '1'
+        run: |
+          export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+          python manage.py check --deploy --fail-level WARNING
+      - name: Ensure tests are discovered
+        run: python -c "import unittest; count=unittest.defaultTestLoader.discover('tests').countTestCases(); print('Discovered', count); assert count > 0"
+      - run: python manage.py test -v 2
+      - run: python -m unittest discover -s tests -v
+      - run: openapi-spec-validator api_docs/openapi.json
